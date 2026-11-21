@@ -2906,6 +2906,34 @@ document.addEventListener("visibilitychange", () => { syncClocks(); saveSession(
 
 restoreSession();
 render();
+
+/* v8: a browser that has never saved progress picks up the shared record file once. */
+const AUTOLOAD_KEY = "hkis_g4_lab_autoload_v1";
+async function autoLoadSharedProgress(){
+  try{
+    if(location.protocol === "file:") return;  // opened as a local file: no shared record to fetch
+    if(localStorage.getItem(AUTOLOAD_KEY)) return;
+    const hasLocal = state.history.length || Object.keys(state.skills).length || Object.keys(state.mistakes || {}).length;
+    if(hasLocal){ localStorage.setItem(AUTOLOAD_KEY, "skipped"); return; }
+    const res = await fetch("hkis-grade4-progress.json", {cache: "no-store"});
+    if(!res.ok) return;
+    const data = await res.json();
+    const ok = data && typeof data === "object" && data.skills && data.ability && Array.isArray(data.history);
+    if(!ok) return;
+    // only if nothing was saved while the file was loading
+    if(state.history.length || Object.keys(state.skills).length || practiceActive() || examActive()) return;
+    // re-check what is saved right now (another tab may have saved progress meanwhile)
+    try{
+      const now = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+      if(now && ((now.history && now.history.length) || (now.skills && Object.keys(now.skills).length))){ localStorage.setItem(AUTOLOAD_KEY, "skipped"); return; }
+    }catch(e2){}
+    localStorage.setItem(STORE_KEY, JSON.stringify(data));
+    localStorage.setItem(AUTOLOAD_KEY, "loaded");
+    state = loadState();
+    render();
+  }catch(e){ /* offline or opened as a local file: keep the empty record */ }
+}
+autoLoadSharedProgress();
 </script>
 </body>
 </html>
